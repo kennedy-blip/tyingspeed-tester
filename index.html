@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Typing Speed Tester</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Poppins', sans-serif;
+        }
+        
+        .text-display {
+            font-family: 'Courier New', monospace;
+            line-height: 1.8;
+        }
+        
+        .char {
+            transition: all 0.1s ease;
+        }
+        
+        .char.correct {
+            color: #22c55e;
+        }
+        
+        .char.incorrect {
+            color: #ef4444;
+            background-color: #fecaca;
+            text-decoration: underline;
+        }
+        
+        .char.current {
+            background-color: #fef08a;
+            border-bottom: 2px solid #eab308;
+        }
+        
+        .char.pending {
+            color: #6b7280;
+        }
+        
+        .stats-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        .wpm-glow {
+            text-shadow: 0 0 20px rgba(102, 126, 234, 0.5);
+        }
+        
+        .typing-area:focus-within {
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.3);
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4">
+    <div class="max-w-4xl w-full">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="text-4xl md:text-5xl font-bold text-white mb-2">
+                ⚡ Typing Speed Tester
+            </h1>
+            <p class="text-purple-300">Test your typing speed and accuracy</p>
+        </div>
+        
+        <!-- Stats Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <div class="stats-card rounded-2xl p-4 text-center text-white">
+                <div class="text-3xl md:text-4xl font-bold wpm-glow" id="wpm">0</div>
+                <div class="text-sm opacity-80">WPM</div>
+            </div>
+            <div class="bg-white/10 backdrop-blur rounded-2xl p-4 text-center text-white">
+                <div class="text-3xl md:text-4xl font-bold" id="accuracy">100%</div>
+                <div class="text-sm opacity-80">Accuracy</div>
+            </div>
+            <div class="bg-white/10 backdrop-blur rounded-2xl p-4 text-center text-white">
+                <div class="text-3xl md:text-4xl font-bold" id="time">0s</div>
+                <div class="text-sm opacity-80">Time</div>
+            </div>
+            <div class="bg-white/10 backdrop-blur rounded-2xl p-4 text-center text-white">
+                <div class="text-3xl md:text-4xl font-bold" id="chars">0</div>
+                <div class="text-sm opacity-80">Characters</div>
+            </div>
+        </div>
+        
+        <!-- Text Display -->
+        <div class="bg-white/5 backdrop-blur rounded-2xl p-6 mb-6">
+            <div class="text-display text-lg md:text-xl text-gray-300 mb-4 leading-relaxed" id="text-display">
+                <!-- Text will be inserted here -->
+            </div>
+        </div>
+        
+        <!-- Input Area -->
+        <div class="typing-area bg-white rounded-2xl p-4 mb-6 transition-all duration-300">
+            <textarea 
+                id="typing-input" 
+                class="w-full h-32 resize-none text-lg md:text-xl outline-none text-gray-700 font-mono"
+                placeholder="Start typing here... The timer will begin when you type."
+                spellcheck="false"
+            ></textarea>
+        </div>
+        
+        <!-- Controls -->
+        <div class="flex justify-center gap-4">
+            <button id="restart-btn" class="px-8 py-3 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-semibold rounded-full transition-all duration-300 transform hover:scale-105 shadow-lg">
+                🔄 Restart Test
+            </button>
+        </div>
+        
+        <!-- Instructions -->
+        <div class="mt-8 text-center text-gray-400 text-sm">
+            <p>Type the text above as fast as you can. Your WPM and accuracy will be calculated in real-time.</p>
+        </div>
+    </div>
+    
+    <script>
+        // Sample paragraphs for typing test
+        const paragraphs = [
+            "The quick brown fox jumps over the lazy dog. This pangram contains every letter of the alphabet at least once, making it a perfect test for typing exercises.",
+            "Programming is the art of telling a computer what to do. It requires patience, logic, and creativity to solve complex problems and build useful applications.",
+            "Success is not final, failure is not fatal. It is the courage to continue that counts. Keep moving forward and never give up on your dreams.",
+            "The best way to predict the future is to create it. Innovation distinguishes between a leader and a follower in the world of technology and business.",
+            "In the middle of difficulty lies opportunity. Every challenge we face is a chance to learn something new and grow stronger as individuals.",
+            "Technology continues to evolve at a rapid pace, changing the way we live and work. Adaptation and learning are essential skills in today's world.",
+            "A journey of a thousand miles begins with a single step. No matter how big the goal, starting is the most important part of achieving it.",
+            "Code is like humor. When you have to explain it, it's bad. Good code should be clean, readable, and efficient for others to understand.",
+            "The only way to do great work is to love what you do. Find your passion and pursue it with dedication and persistence every single day.",
+            "Knowledge is power, but enthusiasm pulls the switch. Stay curious and keep learning new things to grow both personally and professionally."
+        ];
+        
+        // DOM Elements
+        const textDisplay = document.getElementById('text-display');
+        const typingInput = document.getElementById('typing-input');
+        const wpmEl = document.getElementById('wpm');
+        const accuracyEl = document.getElementById('accuracy');
+        const timeEl = document.getElementById('time');
+        const charsEl = document.getElementById('chars');
+        const restartBtn = document.getElementById('restart-btn');
+        
+        // State variables
+        let startTime = null;
+        let timerInterval = null;
+        let currentParagraph = '';
+        let isTestComplete = false;
+        
+        // Initialize the test
+        function initTest() {
+            // Reset state
+            startTime = null;
+            timerInterval = null;
+            isTestComplete = false;
+            
+            // Reset stats
+            wpmEl.textContent = '0';
+            accuracyEl.textContent = '100%';
+            timeEl.textContent = '0s';
+            charsEl.textContent = '0';
+            
+            // Clear input
+            typingInput.value = '';
+            typingInput.disabled = false;
+            typingInput.focus();
+            
+            // Select random paragraph
+            currentParagraph = paragraphs[Math.floor(Math.random() * paragraphs.length)];
+            
+            // Display paragraph with character spans
+            displayParagraph();
+        }
+        
+        // Display paragraph with character spans
+        function displayParagraph() {
+            textDisplay.innerHTML = '';
+            for (let i = 0; i < currentParagraph.length; i++) {
+                const charSpan = document.createElement('span');
+                charSpan.className = 'char pending';
+                charSpan.textContent = currentParagraph[i];
+                textDisplay.appendChild(charSpan);
+            }
+        }
+        
+        // Update character styling based on input
+        function updateCharacterStyling() {
+            const typedText = typingInput.value;
+            const charSpans = textDisplay.querySelectorAll('.char');
+            
+            charSpans.forEach((span, index) => {
+                span.classList.remove('correct', 'incorrect', 'current');
+                
+                if (index < typedText.length) {
+                    if (typedText[index] === currentParagraph[index]) {
+                        span.classList.add('correct');
+                    } else {
+                        span.classList.add('incorrect');
+                    }
+                } else if (index === typedText.length) {
+                    span.classList.add('current');
+                }
+            });
+        }
+        
+        // Calculate and update stats
+        function updateStats() {
+            const typedText = typingInput.value;
+            const elapsedTime = (Date.now() - startTime) / 1000; // in seconds
+            
+            if (elapsedTime <= 0) return;
+            
+            // Calculate correct characters
+            let correctChars = 0;
+            for (let i = 0; i < typedText.length; i++) {
+                if (typedText[i] === currentParagraph[i]) {
+                    correctChars++;
+                }
+            }
+            
+            // Calculate WPM (words = characters / 5, then divide by minutes)
+            const words = typedText.length / 5;
+            const minutes = elapsedTime / 60;
+            const wpm = Math.round(words / minutes) || 0;
+            
+            // Calculate accuracy
+            const accuracy = typedText.length > 0 
+                ? Math.round((correctChars / typedText.length) * 100) 
+                : 100;
+            
+            // Update UI
+            wpmEl.textContent = wpm;
+            accuracyEl.textContent = accuracy + '%';
+            timeEl.textContent = Math.round(elapsedTime) + 's';
+            charsEl.textContent = typedText.length;
+            
+            // Check if test is complete
+            if (typedText.length >= currentParagraph.length) {
+                completeTest();
+            }
+        }
+        
+        // Start the timer
+        function startTimer() {
+            if (!startTime) {
+                startTime = Date.now();
+                timerInterval = setInterval(updateTimer, 100);
+            }
+        }
+        
+        // Update timer display
+        function updateTimer() {
+            if (startTime) {
+                const elapsedTime = Math.round((Date.now() - startTime) / 1000);
+                timeEl.textContent = elapsedTime + 's';
+            }
+        }
+        
+        // Complete the test
+        function completeTest() {
+            if (isTestComplete) return;
+            isTestComplete = true;
+            
+            clearInterval(timerInterval);
+            typingInput.disabled = true;
+            
+            // Final stats update
+            updateStats();
+            
+            // Add completion message
+            setTimeout(() => {
+                const wpm = parseInt(wpmEl.textContent);
+                let message = '';
+                if (wpm >= 80) {
+                    message = '🎉 Excellent! You\'re a typing master!';
+                } else if (wpm >= 60) {
+                    message = '👍 Great job! Keep practicing!';
+                } else if (wpm >= 40) {
+                    message = '💪 Good effort! Room for improvement.';
+                } else {
+                    message = '😅 Keep practicing, you\'ll get better!';
+                }
+                
+                // Show completion message
+                const completionMsg = document.createElement('div');
+                completionMsg.className = 'text-center mt-4 text-xl font-semibold text-white animate-pulse';
+                completionMsg.textContent = message;
+                completionMsg.id = 'completion-msg';
+                
+                const existingMsg = document.getElementById('completion-msg');
+                if (existingMsg) existingMsg.remove();
+                
+                restartBtn.parentElement.appendChild(completionMsg);
+            }, 100);
+        }
+        
+        // Event listeners
+        typingInput.addEventListener('input', () => {
+            if (isTestComplete) return;
+            
+            startTimer();
+            updateCharacterStyling();
+            updateStats();
+        });
+        
+        restartBtn.addEventListener('click', () => {
+            // Remove completion message if exists
+            const existingMsg = document.getElementById('completion-msg');
+            if (existingMsg) existingMsg.remove();
+            
+            initTest();
+        });
+        
+        // Handle tab key to restart
+        typingInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Tab') {
+                e.preventDefault();
+                restartBtn.click();
+            }
+        });
+        
+        // Initialize on load
+        initTest();
+    </script>
+</body>
+</html>
